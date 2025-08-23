@@ -168,7 +168,6 @@ export default function NewJobModal({ children }: NewJobModalProps) {
     }));
   };
 
-  
 
  const handleSubmit = async () => {
    setIsSubmitting(true);
@@ -415,6 +414,8 @@ export default function NewJobModal({ children }: NewJobModalProps) {
                       placeholder="Beschrijf zo gedetailleerd mogelijk wat er moet gebeuren, welke materialen nodig zijn, en wat uw wensen zijn..."
                     />
                   </div>
+
+          
 
                   <div>
                     <Label className="text-premium-200 mb-3 block">

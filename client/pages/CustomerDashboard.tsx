@@ -180,6 +180,7 @@ export default function CustomerDashboard() {
     };
   };
 
+
   return (
     <div className="min-h-screen bg-premium-900 relative overflow-hidden">
       {/* Background Effects */}
@@ -211,7 +212,7 @@ export default function CustomerDashboard() {
             </Link>
             <div className="flex items-center space-x-4">
               <span className="text-premium-200">
-                Welkom,{" "}
+                Welkom,{""}
                 <span className="text-klusdirect-blue font-medium">Jan</span>
               </span>
               <Button

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Progress } from "@/components/ui/progress";
+import { supabase, updateSubscription } from "@/lib/supabase";
 import { 
   Dialog,
   DialogContent,
@@ -221,9 +222,6 @@ export default function SubscriptionUpgradeModal({ plan, children }: Subscriptio
       await new Promise(resolve => setTimeout(resolve, 1500));
       
       // Step 3: Authentication
-      setCurrentPaymentStep("Authenticatie verifiëren...");
-      setPaymentProgress(50);
-      await new Promise(resolve => setTimeout(resolve, 1000));
       
       // Step 4: Payment processing
       setCurrentPaymentStep("Betaling verwerken...");
@@ -235,23 +233,28 @@ export default function SubscriptionUpgradeModal({ plan, children }: Subscriptio
       setPaymentProgress(100);
       await new Promise(resolve => setTimeout(resolve, 500));
       
-      // Store the subscription upgrade
-      const subscriptionData = {
-        plan: plan.name,
-        price: plan.price,
-        commission: plan.commission,
-        upgradeDate: new Date().toISOString(),
-        nextBilling: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        paymentMethod,
-        transactionId: newTransactionId,
-        invoiceNumber: newInvoiceNumber,
-        status: 'active',
-        billingData,
-        features: plan.features
-      };
-      
-      localStorage.setItem('userPlan', plan.name.toLowerCase());
-      localStorage.setItem('subscriptionData', JSON.stringify(subscriptionData));
+      // Store the subscription upgrade in Supabase
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const subscriptionData = {
+            plan: plan.name.toLowerCase(),
+            start_date: new Date().toISOString(),
+            end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+            status: 'active',
+            billing_info: billingData,
+            payment_method: {
+              type: paymentMethod,
+              transactionId: newTransactionId,
+              invoiceNumber: newInvoiceNumber
+            }
+          };
+          
+          await updateSubscription(user.id, subscriptionData);
+        }
+      } catch (error) {
+        console.error('Error updating subscription in Supabase:', error);
+      }
       
       // Generate invoice
       const invoiceData = {
@@ -273,7 +276,16 @@ export default function SubscriptionUpgradeModal({ plan, children }: Subscriptio
         transactionId: newTransactionId
       };
       
-      localStorage.setItem('latestInvoice', JSON.stringify(invoiceData));
+      // Store invoice in Supabase
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { addPendingInvoice } = await import('@/lib/supabase');
+          await addPendingInvoice(user.id, invoiceData);
+        }
+      } catch (error) {
+        console.error('Error storing invoice in Supabase:', error);
+      }
       
       setIsProcessing(false);
       setIsSuccess(true);

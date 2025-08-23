@@ -179,9 +179,18 @@ export default function CraftsmanRegister() {
       } else {
         // Normal Supabase registration
         const result = await registerUser(
+          "craftman",
           formData.email,
           formData.password,
-          "basic",
+          "free", // Default to free plan
+          formData.firstName,
+          formData.lastName,
+          formData.companyName,
+          formData.kvkNumber,
+          formData.phone,
+          formData.vatNumber,
+          formData.workArea,
+          formData.specialization
         );
         user = result.user;
         error = result.error;
@@ -209,15 +218,7 @@ export default function CraftsmanRegister() {
         description: "Check je e-mail om je account te bevestigen.",
       });
 
-      // Store additional user data in localStorage for now
-      localStorage.setItem(
-        "userProfile",
-        JSON.stringify({
-          ...formData,
-          userId: user?.id,
-          userPlan: "free",
-        }),
-      );
+      // No need to store in localStorage anymore - data is in Supabase
 
       // Redirect to dashboard
       window.location.href = "/craftsman/dashboard";

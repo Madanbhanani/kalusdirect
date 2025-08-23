@@ -6,7 +6,15 @@ import ProfileEditModal from "@/components/ProfileEditModal";
 import JobApplicationModal from "@/components/JobApplicationModal";
 import OfferteDetailsModal from "@/components/OfferteDetailsModal";
 import ChatModal from "@/components/ChatModal";
-import { supabase } from "@/lib/supabase";
+import { 
+  supabase, 
+  getUserProfile, 
+  getUserSubscription, 
+  getCraftsmanStats, 
+  updateCraftsmanStats,
+  getPendingInvoices,
+  updateSubscription
+} from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,18 +45,50 @@ import {
 } from "lucide-react";
 
 export default function CraftsmanDashboard() {
-  const [activeOffers, setActiveOffers] = useState(8);
+  const [activeOffers, setActiveOffers] = useState(0);
   const [pendingInvoices, setPendingInvoices] = useState([]);
   const [availableJobs, setAvailableJobs] = useState([]);
+  const [userProfile, setUserProfile] = useState(null);
+  const [userSubscription, setUserSubscription] = useState(null);
+  const [craftsmanStats, setCraftsmanStats] = useState(null);
+  const [monthlyEarnings, setMonthlyEarnings] = useState(0);
+  const [rating, setRating] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handleJobApplication = (applicationData: any) => {
-    // Update active offers count
-    const newCount = activeOffers + 1;
-    setActiveOffers(newCount);
-    localStorage.setItem("activeOffers", newCount.toString());
+  const handleSubscriptionUpdate = async (planName: string) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await updateSubscription(user.id, planName.toLowerCase());
+        
+        // Reload subscription data
+        const { data: subscription } = await getUserSubscription(user.id);
+        setUserSubscription(subscription);
+        
+        console.log(`Subscription updated to ${planName}`);
+      }
+    } catch (error) {
+      console.error("Error updating subscription:", error);
+    }
+  };
 
-    // Show success message or handle further logic
-    console.log("Job application submitted:", applicationData);
+  const handleJobApplication = async (applicationData: any) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        // Update active offers count in Supabase
+        const newCount = activeOffers + 1;
+        setActiveOffers(newCount);
+        
+        await updateCraftsmanStats(user.id, {
+          active_offers: newCount
+        });
+        
+        console.log("Job application submitted:", applicationData);
+      }
+    } catch (error) {
+      console.error("Error updating job application:", error);
+    }
   };
 
   // Load jobs from localStorage
@@ -93,23 +133,39 @@ export default function CraftsmanDashboard() {
   };
 
   useEffect(() => {
-    // Ensure user plan defaults to 'free' if not set
-    const currentPlan = localStorage.getItem("userPlan");
-    if (!currentPlan) {
-      localStorage.setItem("userPlan", "free");
-    }
+    const loadDashboardData = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          // Load user profile
+          const { data: profile } = await getUserProfile(user.id);
+          setUserProfile(profile);
 
-    // Load active offers from localStorage
-    const storedOffers = localStorage.getItem("activeOffers");
-    if (storedOffers) {
-      setActiveOffers(parseInt(storedOffers));
-    }
+          // Load user subscription
+          const { data: subscription } = await getUserSubscription(user.id);
+          setUserSubscription(subscription);
 
-    // Load pending invoices from localStorage
-    const storedInvoices = localStorage.getItem("pendingInvoices");
-    if (storedInvoices) {
-      setPendingInvoices(JSON.parse(storedInvoices));
-    }
+          // Load craftsman stats
+          const { data: stats } = await getCraftsmanStats(user.id);
+          if (stats) {
+            setCraftsmanStats(stats);
+            setActiveOffers(stats.active_offers || 0);
+            setMonthlyEarnings(stats.monthly_earnings || 0);
+            setRating(stats.rating || 4.9);
+          }
+
+          // Load pending invoices
+          const { data: invoices } = await getPendingInvoices(user.id);
+          setPendingInvoices(invoices || []);
+        }
+      } catch (error) {
+        console.error("Error loading dashboard data:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadDashboardData();
 
     // Load available jobs
     loadAvailableJobs();
@@ -209,7 +265,7 @@ export default function CraftsmanDashboard() {
         "Standaard ondersteuning",
         "15% commissie per klus",
       ],
-      current: true,
+      current: userSubscription?.plan_name === 'free' || !userSubscription,
       buttonText: "Huidige plan",
       color: "from-premium-600 to-premium-700",
     },
@@ -225,7 +281,7 @@ export default function CraftsmanDashboard() {
         "Slechts 7,5% commissie",
         "Geavanceerde tools",
       ],
-      current: false,
+      current: userSubscription?.plan_name === 'professional',
       buttonText: "Upgrade nu",
       color: "from-klusdirect-blue to-klusdirect-blue-dark",
       popular: true,
@@ -243,7 +299,7 @@ export default function CraftsmanDashboard() {
         "Voorrang in zoekresultaten",
         "Exclusieve projecten",
       ],
-      current: false,
+      current: userSubscription?.plan_name === 'elite',
       buttonText: "Word Elite",
       color: "from-klusdirect-orange to-klusdirect-gold",
     },
@@ -383,7 +439,7 @@ export default function CraftsmanDashboard() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-premium-300 text-sm">Deze maand</p>
-                    <p className="text-3xl font-bold text-premium-50">€8.750</p>
+                    <p className="text-3xl font-bold text-premium-50">€{monthlyEarnings.toLocaleString('nl-NL')}</p>
                   </div>
                   <div className="w-12 h-12 bg-gradient-to-br from-green-500/20 to-green-500/10 rounded-xl flex items-center justify-center">
                     <TrendingUp className="w-6 h-6 text-green-400" />
@@ -397,7 +453,7 @@ export default function CraftsmanDashboard() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-premium-300 text-sm">Waardering</p>
-                    <p className="text-3xl font-bold text-premium-50">4.9</p>
+                    <p className="text-3xl font-bold text-premium-50">{rating.toFixed(1)}</p>
                   </div>
                   <div className="w-12 h-12 bg-gradient-to-br from-yellow-500/20 to-yellow-500/10 rounded-xl flex items-center justify-center">
                     <Star className="w-6 h-6 text-yellow-400" />
@@ -477,31 +533,19 @@ export default function CraftsmanDashboard() {
                           {tier.buttonText}
                         </Button>
                       ) : tier.name === "Professional" ? (
-                        <a
-                          href="https://buy.stripe.com/14A5kwgem7gs2oB2cdgw000"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block"
+                        <Button
+                          className={`w-full bg-gradient-to-r ${tier.color} text-white hover:scale-105 transition-transform`}
+                          onClick={() => handleSubscriptionUpdate("professional")}
                         >
-                          <Button
-                            className={`w-full bg-gradient-to-r ${tier.color} text-white hover:scale-105 transition-transform`}
-                          >
-                            {tier.buttonText}
-                          </Button>
-                        </a>
+                          {tier.buttonText}
+                        </Button>
                       ) : tier.name === "Elite" ? (
-                        <a
-                          href="https://buy.stripe.com/cNi5kwaU21W84wJ189gw001"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block"
+                        <Button
+                          className={`w-full bg-gradient-to-r ${tier.color} text-white hover:scale-105 transition-transform`}
+                          onClick={() => handleSubscriptionUpdate("elite")}
                         >
-                          <Button
-                            className={`w-full bg-gradient-to-r ${tier.color} text-white hover:scale-105 transition-transform`}
-                          >
-                            {tier.buttonText}
-                          </Button>
-                        </a>
+                          {tier.buttonText}
+                        </Button>
                       ) : (
                         <SubscriptionUpgradeModal
                           plan={{

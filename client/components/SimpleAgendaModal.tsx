@@ -205,7 +205,7 @@ export default function SimpleAgendaModal({ children }: SimpleAgendaModalProps) 
         {children}
       </DialogTrigger>
       
-      <DialogContent className="sm:max-w-2xl glass border-2 border-premium-600/30 bg-premium-800/95">
+      <DialogContent className="sm:max-w-2xl glass border-2 border-premium-600/30 bg-premium-800/95 " >
         <DialogHeader>
           <DialogTitle className="text-xl text-premium-50 flex items-center justify-between">
             <div className="flex items-center">

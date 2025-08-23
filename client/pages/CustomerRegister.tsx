@@ -246,7 +246,26 @@ export default function CustomerRegister() {
         });
       } else {
         // Normal Supabase registration
-        const result = await registerUser(customerData.email, customerData.password, 'customer');
+        const result = await registerUser(
+          "customer",
+          customerData.email,
+          customerData.password,
+          "basic",
+          customerData.address,
+          customerData.city,
+          customerData.phone,
+          customerData.firstName,
+          customerData.lastName,
+          customerData.houseNumber,
+          customerData.postalCode,
+          customerData.vatNumber,
+          customerData.isBusinessAccount,
+          customerData.dateOfBirth,
+          customerData.communicationPreference,
+          customerData.kvkNumber,
+          customerData.privacyConsent,
+          customerData.marketingConsent,
+        );
         user = result.user;
         error = result.error;
       }
@@ -283,12 +302,15 @@ export default function CustomerRegister() {
         status: "active",
       };
 
+
+
       localStorage.setItem("customerProfile", JSON.stringify(customerProfile));
       localStorage.setItem("userType", "customer");
       localStorage.setItem("isLoggedIn", "true");
 
       // Navigate to customer dashboard
-      navigate("/customer/dashboard");
+      navigate("/login");
+
     } catch (error) {
       toast({
         title: "Er ging iets mis",
@@ -317,6 +339,7 @@ export default function CustomerRegister() {
       (!customerData.needsVat || isValidBTW(customerData.vatNumber))));
   const isStep3Valid = customerData.termsConsent && customerData.privacyConsent;
 
+  
   return (
     <div className="min-h-screen bg-premium-900 relative overflow-hidden">
       {/* Background Effects */}

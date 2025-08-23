@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { supabase, getUserProfile, updateUserProfile, uploadProfilePicture, uploadPortfolioImage, deleteStorageFile } from "@/lib/supabase";
+import { useToast } from "@/hooks/use-toast";
 import { 
   Dialog,
   DialogContent,
@@ -16,29 +18,27 @@ import {
 import { 
   User,
   Building,
-  Phone,
-  Mail,
-  MapPin,
-  Euro,
-  Camera,
-  Plus,
-  X,
-  Save,
-  Star,
   Award,
   Briefcase,
-  Clock,
-  Bell,
-  Shield,
-  Eye,
-  Settings,
+  Euro,
   CreditCard,
-  Globe,
-  ChevronDown,
-  Upload,
+  Settings,
+  Camera,
+  X,
+  Plus,
   Trash2,
+  Clock,
+  MapPin,
+  Phone,
+  Mail,
+  Globe,
+  Shield,
+  Bell,
+  Eye,
+  Save,
   Edit,
-  CheckCircle
+  CheckCircle,
+  Upload
 } from "lucide-react";
 
 interface ProfileEditModalProps {
@@ -50,8 +50,9 @@ interface UserProfile {
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
-  dateOfBirth: string;
+  bio: string;
+  serviceRadius: number;
+  workArea: string;
   profilePhoto: string;
   
   // Business Info
@@ -59,13 +60,11 @@ interface UserProfile {
   kvkNumber: string;
   vatNumber: string;
   website: string;
-  bio: string;
   
   // Location & Service Area
   address: string;
   city: string;
   postalCode: string;
-  serviceRadius: number;
   
   // Skills & Specializations
   primarySkills: string[];
@@ -84,6 +83,8 @@ interface UserProfile {
   
   // Portfolio
   portfolioImages: string[];
+  portfolioFiles?: File[];
+  profilePhotoFile?: File;
   recentProjects: Array<{
     title: string;
     description: string;
@@ -114,70 +115,78 @@ interface UserProfile {
 }
 
 export default function ProfileEditModal({ children }: ProfileEditModalProps) {
+  const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('personal');
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile>({
-    // Personal Info
-    firstName: 'Piet',
-    lastName: 'Bakker',
-    email: 'piet@bakker-timmer.nl',
-    phone: '06 12345678',
-    dateOfBirth: '1985-03-15',
-    profilePhoto: '',
-    
-    // Business Info
-    companyName: 'Bakker Timmerwerken B.V.',
-    kvkNumber: '12345678',
-    vatNumber: 'NL123456789B01',
-    website: 'www.bakker-timmer.nl',
-    bio: 'Ervaren timmerman gespecialiseerd in maatwerk keukens en badkamers. Al 15 jaar actief in de regio Amsterdam.',
-    
-    // Location & Service Area
-    address: 'Hoofdstraat 123',
-    city: 'Amsterdam',
-    postalCode: '1012 AB',
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    companyName: '',
+    kvkNumber: '',
+    vatNumber: '',
+    city: '',
+    address: '',
+    postalCode: '',
+    bio: '',
     serviceRadius: 25,
-    
-    // Skills & Specializations
-    primarySkills: ['Timmerwerk', 'Keuken installatie', 'Badkamer renovatie'],
-    specializations: ['Maatwerk keukens', 'Luxe badkamers', 'Dakkappellen'],
-    experience: 15,
-    certifications: ['VCA Basis', 'Erkend Installateur'],
-    
-    // Rates & Availability
-    hourlyRate: 85,
-    minimumRate: 150,
-    workingDays: ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'],
-    workingHours: {
-      start: '08:00',
-      end: '17:00'
+    workArea: '',
+    profilePhoto: '',
+    primarySkills: [],
+    specializations: [],
+    certifications: [],
+    portfolioImages: ['', '', '', ''],
+    portfolioFiles: [],
+    recentProjects: [],
+    hourlyRate: { min: 0, max: 0 },
+    projectRates: {
+      small: { min: 0, max: 0 },
+      medium: { min: 0, max: 0 },
+      large: { min: 0, max: 0 }
     },
-    
-    // Portfolio
-    portfolioImages: [],
-    recentProjects: [
-      {
-        title: 'Luxe keuken renovatie',
-        description: 'Complete keuken vernieuwing met maatwerk kasten',
-        date: '2024-01-15',
-        value: 15000,
-        images: []
-      }
-    ],
-    
-    // Payment & Banking
-    iban: 'NL91 ABNA 0417 1643 00',
-    bankName: 'ABN AMRO',
-    taxRate: 21,
-    
-    // Preferences
+    availability: {
+      monday: { available: false, hours: '' },
+      tuesday: { available: false, hours: '' },
+      wednesday: { available: false, hours: '' },
+      thursday: { available: false, hours: '' },
+      friday: { available: false, hours: '' },
+      saturday: { available: false, hours: '' },
+      sunday: { available: false, hours: '' }
+    },
+    emergencyAvailable: false,
+    travelCosts: { perKm: 0, minimumCharge: 0 },
+    paymentMethods: [],
+    invoiceDetails: {
+      companyName: '',
+      address: '',
+      postalCode: '',
+      city: '',
+      kvkNumber: '',
+      vatNumber: '',
+      iban: ''
+    },
+    communicationPreference: '',
+    workNotifications: false,
+    marketingEmails: false,
+    profileVisibility: 'openbaar',
+    dateOfBirth: '',
+    website: '',
+    experience: 0,
+    hourlyRate: 0,
+    workingDays: [],
+    workingHours: { start: '', end: '' },
+    iban: '',
+    bankName: '',
+    taxRate: 0,
     notifications: {
-      email: true,
-      sms: true,
-      pushJobs: true,
-      reviews: true,
-      payments: true
+      email: false,
+      sms: false,
+      pushJobs: false,
+      reviews: false,
+      payments: false
     },
     privacy: {
       showPhone: true,
@@ -188,24 +197,186 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
   });
 
   useEffect(() => {
-    // Load profile from localStorage
-    const savedProfile = localStorage.getItem('userProfile');
-    if (savedProfile) {
-      setProfile({ ...profile, ...JSON.parse(savedProfile) });
+    const loadProfile = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profileData, error } = await getUserProfile(user.id);
+          if (profileData && !error) {
+            setProfile(prev => ({
+              ...prev,
+              firstName: profileData.first_name || profileData.firstName || '',
+              lastName: profileData.last_name || profileData.lastname || '',
+              email: profileData.email || '',
+              phone: profileData.phone || '',
+              companyName: profileData.companyName || profileData.companyName || '',
+              kvkNumber: profileData.kvk_number || profileData.kvkNumber || '',
+              vatNumber: profileData.vat_number || profileData.vatNumber || '',
+              city: profileData.city || '',
+              address: profileData.address || '',
+              postalCode: profileData.postal_code || profileData.postalCode || '',
+              bio: profileData.specialization || '',
+              serviceRadius: 25,
+              workArea: profileData.workArea || profileData.workArea || profileData.city || '',
+              profilePhoto: profileData.profile_photo || '',
+              portfolioImages: Array.isArray(profileData.portfolio_images) 
+                ? profileData.portfolio_images 
+                : (typeof profileData.portfolio_images === 'string' 
+                  ? JSON.parse(profileData.portfolio_images || '["", "", "", ""]')
+                  : ['', '', '', '']),
+              primarySkills: Array.isArray(profileData.primary_skills)
+                ? profileData.primary_skills
+                : (typeof profileData.primary_skills === 'string'
+                  ? JSON.parse(profileData.primary_skills || '[]')
+                  : []),
+              specializations: Array.isArray(profileData.specializations)
+                ? profileData.specializations
+                : (typeof profileData.specializations === 'string'
+                  ? JSON.parse(profileData.specializations || '[]')
+                  : []),
+              certifications: Array.isArray(profileData.certifications)
+                ? profileData.certifications
+                : (typeof profileData.certifications === 'string'
+                  ? JSON.parse(profileData.certifications || '[]')
+                  : []),
+              experience: profileData.experience || 0,
+              hourlyRate: profileData.hourly_rate || 0,
+              // Load preferences from JSON column
+              notifications: profileData.preferences?.notifications || {
+                email: false,
+                sms: false,
+                pushJobs: false,
+                reviews: false,
+                payments: false
+              },
+              privacy: profileData.preferences?.privacy || {
+                showPhone: true,
+                showEmail: false,
+                showRates: true,
+                profileVisible: true
+              },
+              availability: profileData.preferences?.availability || {
+                monday: { available: false, hours: '' },
+                tuesday: { available: false, hours: '' },
+                wednesday: { available: false, hours: '' },
+                thursday: { available: false, hours: '' },
+                friday: { available: false, hours: '' },
+                saturday: { available: false, hours: '' },
+                sunday: { available: false, hours: '' }
+              },
+              workingDays: profileData.preferences?.workingDays || [],
+              workingHours: profileData.preferences?.workingHours || { start: '09:00', end: '17:00' }
+            }));
+          }
+        }
+      } catch (error) {
+        console.error('Error loading profile:', error);
+        toast({
+          title: "Fout bij laden profiel",
+          description: "Kon profiel niet laden.",
+          variant: "destructive",
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    if (isOpen) {
+      loadProfile();
     }
-  }, []);
+  }, [isOpen, toast]);
 
   const handleSave = async () => {
+    if (isSaving) return; // Prevent multiple saves
+    
     setIsSaving(true);
     
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // Save to localStorage
-    localStorage.setItem('userProfile', JSON.stringify(profile));
-    
-    setIsSaving(false);
-    setIsOpen(false);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
+
+      let profilePhotoUrl = profile.profilePhoto;
+      let portfolioImageUrls = [...profile.portfolioImages];
+
+      // Only upload if it's a data URL (base64), not already a Supabase URL
+      if (profile.profilePhotoFile && profile.profilePhoto?.startsWith('data:')) {
+        const { data, error } = await uploadProfilePicture(user.id, profile.profilePhotoFile);
+        if (error) throw error;
+        profilePhotoUrl = data.url;
+      }
+
+      // Upload portfolio images if there are new files
+      if (profile.portfolioFiles) {
+        for (let i = 0; i < profile.portfolioFiles.length; i++) {
+          const file = profile.portfolioFiles[i];
+          if (file && profile.portfolioImages[i]?.startsWith('data:')) {
+            const { data, error } = await uploadPortfolioImage(user.id, file, i);
+            if (error) throw error;
+            portfolioImageUrls[i] = data.url;
+          }
+        }
+      }
+
+      const updates = {
+        first_name: profile.firstName,
+        last_name: profile.lastName,
+        phone: profile.phone,
+        companyName: profile.companyName,
+        kvk_number: profile.kvkNumber,
+        vat_number: profile.vatNumber,
+        city: profile.city,
+        address: profile.address,
+        postal_code: profile.postalCode,
+        specialization: profile.bio,
+        workArea: profile.workArea || profile.city,
+        profile_photo: profilePhotoUrl,
+        portfolio_images: portfolioImageUrls.filter(url => url !== ''),
+        primary_skills: profile.primarySkills,
+        specializations: profile.specializations,
+        certifications: profile.certifications,
+        experience: profile.experience,
+        hourly_rate: profile.hourlyRate,
+        preferences: {
+          notifications: profile.notifications,
+          privacy: profile.privacy,
+          availability: profile.availability,
+          workingDays: profile.workingDays,
+          workingHours: profile.workingHours
+        },
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await updateUserProfile(user.id, updates);
+      
+      if (error) {
+        throw error;
+      }
+
+      // Use setTimeout to prevent DOM manipulation conflicts
+      setTimeout(() => {
+        toast({
+          title: "Profiel bijgewerkt",
+          description: "Je profiel en afbeeldingen zijn succesvol opgeslagen.",
+        });
+        setIsOpen(false);
+      }, 100);
+      
+    } catch (error) {
+      console.error('Error saving profile:', error);
+      setTimeout(() => {
+        toast({
+          title: "Fout bij opslaan",
+          description: "Kon profiel niet opslaan. Probeer opnieuw.",
+          variant: "destructive",
+        });
+      }, 100);
+    } finally {
+      setTimeout(() => {
+        setIsSaving(false);
+      }, 100);
+    }
   };
 
   const updateProfile = (field: string, value: any) => {
@@ -216,13 +387,19 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
   };
 
   const updateNestedProfile = (section: string, field: string, value: any) => {
-    setProfile(prev => ({
-      ...prev,
-      [section]: {
-        ...prev[section as keyof UserProfile],
-        [field]: value
+    setProfile(prev => {
+      const currentSection = prev[section as keyof UserProfile];
+      if (typeof currentSection === 'object' && currentSection !== null) {
+        return {
+          ...prev,
+          [section]: {
+            ...currentSection,
+            [field]: value
+          }
+        };
       }
-    }));
+      return prev;
+    });
   };
 
   const addSkill = (skill: string, type: 'primarySkills' | 'specializations' | 'certifications') => {
@@ -246,21 +423,31 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
     if (file) {
       // Check file size (5MB limit)
       if (file.size > 5 * 1024 * 1024) {
-        alert('Bestand is te groot. Maximaal 5MB toegestaan.');
+        toast({
+          title: "Bestand te groot",
+          description: "Maximaal 5MB toegestaan.",
+          variant: "destructive",
+        });
         return;
       }
 
       // Check file type
       if (!file.type.startsWith('image/')) {
-        alert('Alleen afbeeldingen zijn toegestaan.');
+        toast({
+          title: "Ongeldig bestandstype",
+          description: "Alleen afbeeldingen zijn toegestaan.",
+          variant: "destructive",
+        });
         return;
       }
 
-      // Create file reader to convert to base64
+      // Create preview URL and store file for later upload
       const reader = new FileReader();
       reader.onload = (e) => {
-        const base64String = e.target?.result as string;
-        updateProfile('profilePhoto', base64String);
+        const previewUrl = e.target?.result as string;
+        updateProfile('profilePhoto', previewUrl);
+        // Store the file for later upload when saving
+        setProfile(prev => ({ ...prev, profilePhotoFile: file }));
       };
       reader.readAsDataURL(file);
     }
@@ -275,23 +462,36 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
     if (file) {
       // Check file size (5MB limit)
       if (file.size > 5 * 1024 * 1024) {
-        alert('Bestand is te groot. Maximaal 5MB toegestaan.');
+        toast({
+          title: "Bestand te groot",
+          description: "Maximaal 5MB toegestaan.",
+          variant: "destructive",
+        });
         return;
       }
 
       // Check file type
       if (!file.type.startsWith('image/')) {
-        alert('Alleen afbeeldingen zijn toegestaan.');
+        toast({
+          title: "Ongeldig bestandstype",
+          description: "Alleen afbeeldingen zijn toegestaan.",
+          variant: "destructive",
+        });
         return;
       }
 
-      // Create file reader to convert to base64
+      // Create preview URL and store file for later upload
       const reader = new FileReader();
       reader.onload = (e) => {
-        const base64String = e.target?.result as string;
+        const previewUrl = e.target?.result as string;
         const newPortfolioImages = [...profile.portfolioImages];
-        newPortfolioImages[index] = base64String;
+        newPortfolioImages[index] = previewUrl;
         updateProfile('portfolioImages', newPortfolioImages);
+        
+        // Store the file for later upload when saving
+        const newPortfolioFiles = [...(profile.portfolioFiles || [])];
+        newPortfolioFiles[index] = file;
+        setProfile(prev => ({ ...prev, portfolioFiles: newPortfolioFiles }));
       };
       reader.readAsDataURL(file);
     }
@@ -322,7 +522,7 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
         {children}
       </DialogTrigger>
       
-      <DialogContent className="sm:max-w-4xl glass border-2 border-premium-600/30 bg-premium-800/95 max-h-[90vh] overflow-hidden">
+      <DialogContent className="sm:max-w-4xl glass border-2 border-premium-600/30 bg-premium-800/95 max-h-[100vh] overflow-hidden">
         <DialogHeader>
           <DialogTitle className="text-2xl text-premium-50 flex items-center">
             <User className="w-6 h-6 mr-3 text-klusdirect-orange" />
@@ -484,6 +684,7 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
                     </div>
                   </div>
                 </div>
+                
               </div>
             )}
 
@@ -572,6 +773,7 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
                     className="glass border-premium-600/30 bg-premium-800/50 text-premium-50 mt-1 w-24"
                   />
                 </div>
+                
               </div>
             )}
 
@@ -986,22 +1188,22 @@ export default function ProfileEditModal({ children }: ProfileEditModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex justify-between items-center mt-6 pt-4 border-t border-premium-600/30">
-          <div className="text-sm text-premium-400">
+        <div className="flex flex-col sm:flex-row justify-between items-center mt-6 pt-4 border-t border-premium-600/30 gap-3">
+          <div className="text-sm text-premium-400 order-2 sm:order-1">
             * Verplichte velden
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto order-1 sm:order-2">
             <Button
               variant="outline"
               onClick={() => setIsOpen(false)}
-              className="border-premium-600 text-premium-200 hover:bg-premium-700"
+              className="border-premium-600 text-premium-200 hover:bg-premium-700 w-full sm:w-auto"
             >
               Annuleren
             </Button>
             <Button
               onClick={handleSave}
               disabled={isSaving}
-              className="bg-gradient-to-r from-klusdirect-orange to-klusdirect-gold text-black font-semibold"
+              className="bg-gradient-to-r from-klusdirect-orange to-klusdirect-gold text-black font-semibold w-full sm:w-auto"
             >
               {isSaving ? (
                 <>

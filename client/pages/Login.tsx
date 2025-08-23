@@ -38,13 +38,134 @@ export default function Login() {
     return emailRegex.test(email);
   };
 
+  // const handleSubmit = async (e: React.FormEvent) => {
+  //   e.preventDefault();
+  //   setIsLoading(true);
+
+  //   try {
+  //     // Special test account - 111 always gets access
+  //     if (formData.email === "111" && formData.password === "111") {
+  //       toast({
+  //         title: "Admin toegang verleend",
+  //         description: "Welkom admin bij KlusDirect.",
+  //       });
+  //       window.location.href = "/craftsman/dashboard";
+  //       return;
+  //     }
+
+  //     // Validate email format
+  //     if (!isValidEmail(formData.email)) {
+  //       toast({
+  //         title: "Ongeldig email adres",
+  //         description: "Voer een geldig email adres in (bijv. naam@email.nl)",
+  //         variant: "destructive",
+  //       });
+  //       return;
+  //     }
+
+  //     // Validate password length
+  //     if (formData.password.length < 6) {
+  //       toast({
+  //         title: "Wachtwoord te kort",
+  //         description: "Wachtwoord moet minimaal 6 karakters zijn",
+  //         variant: "destructive",
+  //       });
+  //       return;
+  //     }
+
+  //     // Try to sign in with Supabase
+  //     const { data, error } = await supabase.auth.signInWithPassword({
+  //       email: formData.email,
+  //       password: formData.password,
+  //     });
+
+  //     if (error) {
+  //       // Specific error messages for different scenarios
+  //       if (error.message.includes("Invalid login credentials")) {
+  //         toast({
+  //           title: "Onjuiste gegevens",
+  //           description:
+  //             "Email of wachtwoord is incorrect. Heb je al een account?",
+  //           variant: "destructive",
+  //         });
+  //       }
+
+  //       // else if (error.message.includes("Email not confirmed")) {
+  //       //   toast({
+  //       //     title: "Email niet bevestigd",
+  //       //     description: "Check je mailbox en bevestig je account eerst.",
+  //       //     variant: "destructive",
+  //       //   });
+  //       // }
+
+  //       else {
+  //         toast({
+  //           title: "Login mislukt",
+  //           description: error.message,
+  //           variant: "destructive",
+  //         });
+  //       }
+  //       return;
+  //     }
+
+  //     if (!data.user) {
+  //       toast({
+  //         title: "Account niet gevonden",
+  //         description:
+  //           "Er bestaat geen account met deze gegevens. Registreer je eerst.",
+  //         variant: "destructive",
+  //       });
+  //       return;
+  //     }
+
+  //     // Determine user type based on stored package info or email domain
+  //     let userType = "customer"; // default
+
+  //     // Check localStorage for package info (set during registration)
+  //     const packageInfo = localStorage.getItem(`user_package_${data.user.id}`);
+
+  //     // Check if this might be a craftsman based on typical business email patterns
+  //     const email = data.user.email?.toLowerCase() || "";
+  //     const isCraftsman =
+  //       email.includes("vakman") ||
+  //       email.includes("bouw") ||
+  //       email.includes("klus") ||
+  //       packageInfo === "craftsman";
+
+  //     if (isCraftsman) {
+  //       userType = "craftsman";
+  //     }
+
+  //     toast({
+  //       title: "Login succesvol!",
+  //       description: `Welkom terug ${userType === "craftsman" ? "vakman" : "klant"}!`,
+  //     });
+
+  //     // Redirect to appropriate dashboard
+  //     const dashboardUrl =
+  //       userType === "craftsman"
+  //         ? "/craftsman/dashboard"
+  //         : "/customer/dashboard";
+
+  //     window.location.href = dashboardUrl;
+  //   } catch (error) {
+  //     toast({
+  //       title: "Er ging iets mis",
+  //       description: "Controleer je internetverbinding en probeer opnieuw.",
+  //       variant: "destructive",
+  //     });
+  //   } finally {
+  //     setIsLoading(false);
+  //   }
+  // };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
       // Special test account - 111 always gets access
-      if (formData.email === "111" && formData.password === "111") {
+      if (formData.email === "admin@gmail.com" && formData.password === "12345678") {
         toast({
           title: "Admin toegang verleend",
           description: "Welkom admin bij KlusDirect.",
@@ -80,18 +201,11 @@ export default function Login() {
       });
 
       if (error) {
-        // Specific error messages for different scenarios
         if (error.message.includes("Invalid login credentials")) {
           toast({
             title: "Onjuiste gegevens",
             description:
               "Email of wachtwoord is incorrect. Heb je al een account?",
-            variant: "destructive",
-          });
-        } else if (error.message.includes("Email not confirmed")) {
-          toast({
-            title: "Email niet bevestigd",
-            description: "Check je mailbox en bevestig je account eerst.",
             variant: "destructive",
           });
         } else {
@@ -114,30 +228,31 @@ export default function Login() {
         return;
       }
 
-      // Determine user type based on stored package info or email domain
-      let userType = "customer"; // default
+      // ✅ Fetch user profile to determine role
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("user_type")
+        .eq("id", data.user.id)
+        .single();
 
-      // Check localStorage for package info (set during registration)
-      const packageInfo = localStorage.getItem(`user_package_${data.user.id}`);
-
-      // Check if this might be a craftsman based on typical business email patterns
-      const email = data.user.email?.toLowerCase() || "";
-      const isCraftsman =
-        email.includes("vakman") ||
-        email.includes("bouw") ||
-        email.includes("klus") ||
-        packageInfo === "craftsman";
-
-      if (isCraftsman) {
-        userType = "craftsman";
+      if (profileError || !profile) {
+        toast({
+          title: "Gebruikersprofiel niet gevonden",
+          description:
+            "Er is een probleem opgetreden bij het ophalen van je profielgegevens.",
+          variant: "destructive",
+        });
+        return;
       }
+
+      const userType = profile.user_type; // 'customer' or 'craftsman'
+      console.log(userType);
 
       toast({
         title: "Login succesvol!",
         description: `Welkom terug ${userType === "craftsman" ? "vakman" : "klant"}!`,
       });
 
-      // Redirect to appropriate dashboard
       const dashboardUrl =
         userType === "craftsman"
           ? "/craftsman/dashboard"

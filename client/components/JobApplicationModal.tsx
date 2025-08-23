@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { supabase, getUserSubscription } from "@/lib/supabase";
 import {
   Dialog,
   DialogContent,
@@ -48,17 +49,20 @@ interface JobApplicationModalProps {
     };
     category: string;
   };
-  onApplicationSubmit: (applicationData: any) => void;
+  onApplicationSubmit: (applicationData: any) => Promise<void>;
+  children: React.ReactNode;
 }
 
 export default function JobApplicationModal({
   job,
   onApplicationSubmit,
+  children,
 }: JobApplicationModalProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [commissionRate, setCommissionRate] = useState(15);
 
   // Application data
   const [applicationData, setApplicationData] = useState({
@@ -73,21 +77,43 @@ export default function JobApplicationModal({
     acceptTerms: false,
   });
 
-  // Get commission rate based on plan (this would come from user's subscription)
-  const getCommissionRate = () => {
-    const plan = localStorage.getItem("userPlan") || "free";
-    switch (plan) {
-      case "professional":
-        return 7.5;
-      case "elite":
-        return 5;
-      case "free":
-      default:
-        return 15;
+  // Get commission rate based on plan from Supabase
+  const getCommissionRate = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: subscription } = await getUserSubscription(user.id);
+        const plan = subscription?.plan || "free";
+        switch (plan) {
+          case "starter":
+            return 12;
+          case "professional":
+            return 8;
+          case "elite":
+            return 5;
+          default:
+            return 15; // Free plan
+        }
+      }
+      return 15; // Default to free plan rate
+    } catch (error) {
+      console.error('Error getting commission rate:', error);
+      return 15; // Default to free plan rate
     }
   };
 
-  const commissionRate = getCommissionRate();
+  // Load commission rate when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      const loadCommissionRate = async () => {
+        const rate = await getCommissionRate();
+        setCommissionRate(rate);
+        setApplicationData(prev => ({ ...prev, commission: rate }));
+      };
+      loadCommissionRate();
+    }
+  }, [isOpen]);
+
   const proposedAmount = parseFloat(applicationData.proposedBudget) || 0;
   const commissionAmount = (proposedAmount * commissionRate) / 100;
   const netAmount = proposedAmount - commissionAmount;
@@ -209,10 +235,7 @@ export default function JobApplicationModal({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button className="w-full bg-gradient-to-r from-klusdirect-orange to-klusdirect-gold text-black font-semibold text-lg py-6 hover:scale-105 transition-transform">
-          <Target className="w-5 h-5 mr-2" />
-          Aanmelden voor deze klus
-        </Button>
+        {children}
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-3xl glass border-2 border-premium-600/30 bg-premium-800/95 max-h-[90vh] overflow-y-auto">
